@@ -59,11 +59,6 @@ jobs:
         run: |
           curl -fLSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash
 
-      - name: 7b. Integrasi NoMount (built-in)
-        shell: bash
-        run: |
-          curl -fLSs "https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/dev/kernel/setup.sh" | bash -s v2.4.0
-
       - name: 8. Generate Defconfig
         run: |
           mkdir -p out
@@ -71,7 +66,6 @@ jobs:
             arch/arm64/configs/vendor/holi-qgki_defconfig \
             arch/arm64/configs/vendor/ext_config/lineage_moto-holi.config \
             arch/arm64/configs/vendor/ext_config/moto-holi-fogos.config
-          scripts/config --file out/.config -e NOMOUNT
           make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 \
             CROSS_COMPILE=aarch64-linux-gnu- \
             CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
@@ -82,7 +76,6 @@ jobs:
           echo "Mencari string KSU/SUSFS di out/.config:"
           grep -E "KSU|SUSFS" out/.config || echo "KSU/SUSFS config tidak ditemukan!"
           grep -q "^CONFIG_KSU_SUSFS=y" out/.config || echo "::warning::CONFIG_KSU_SUSFS tidak aktif"
-          grep -q "^CONFIG_NOMOUNT=y" out/.config || { echo "::error::CONFIG_NOMOUNT tidak aktif"; exit 1; }
 
       - name: 10. Test Build
         run: |
