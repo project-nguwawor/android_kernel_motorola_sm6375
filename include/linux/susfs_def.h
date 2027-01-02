@@ -1,6 +1,8 @@
 #ifndef KSU_SUSFS_DEF_H
 #define KSU_SUSFS_DEF_H
 
+#include <linux/cred.h>
+#include <linux/sched.h>
 #include <linux/bits.h>
 #include <linux/bitops.h>
 #include <linux/bitmap.h>
