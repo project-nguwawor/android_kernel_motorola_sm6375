@@ -1,0 +1,105 @@
+name: Build Kernel 5.4
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-kernel:
+    name: Build Kernel
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: 1. Checkout Source Tree
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: 2. Install Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential cpio flex libelf-dev libssl-dev \
+            binutils-aarch64-linux-gnu binutils-arm-linux-gnueabi
+
+      - name: 3. Restore Clang from Cache
+        id: cache-clang
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}/clang
+          key: clang-17.0-r563880c
+
+      - name: 4. Download Clang 17.0
+        id: download-clang
+        if: steps.cache-clang.outputs.cache-hit != 'true'
+        run: |
+          git lfs install
+          git clone --depth=1 -b 17.0 \
+            https://gitlab.com/crdroidandroid/android_prebuilts_clang_host_linux-x86_clang-r563880c.git \
+            clang
+
+      - name: 5. Save Clang to Cache
+        if: steps.cache-clang.outputs.cache-hit != 'true' && steps.download-clang.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/clang
+          key: clang-17.0-r563880c
+
+      - name: 6. Export & Verify Clang
+        run: |
+          echo "${{ github.workspace }}/clang/bin" >> "$GITHUB_PATH"
+          "${{ github.workspace }}/clang/bin/clang" --version
+
+      - name: 7. Setup Manager Root (BakaSU)
+        run: |
+          curl -fLSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | bash
+
+      - name: 7b. Integrasi NoMount (built-in)
+        shell: bash
+        run: |
+          curl -fLSs "https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/dev/kernel/setup.sh" | bash -s v2.4.0
+
+      - name: 8. Generate Defconfig
+        run: |
+          mkdir -p out
+          sh scripts/kconfig/merge_config.sh -m -O out \
+            arch/arm64/configs/vendor/holi-qgki_defconfig \
+            arch/arm64/configs/vendor/ext_config/lineage_moto-holi.config \
+            arch/arm64/configs/vendor/ext_config/moto-holi-fogos.config
+          scripts/config --file out/.config -e NOMOUNT
+          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            olddefconfig
+
+      - name: 9. Check KSU, SUSFS & NoMount Config
+        run: |
+          echo "Mencari string KSU/SUSFS di out/.config:"
+          grep -E "KSU|SUSFS" out/.config || echo "KSU/SUSFS config tidak ditemukan!"
+          grep -q "^CONFIG_KSU_SUSFS=y" out/.config || echo "::warning::CONFIG_KSU_SUSFS tidak aktif"
+          grep -q "^CONFIG_NOMOUNT=y" out/.config || { echo "::error::CONFIG_NOMOUNT tidak aktif"; exit 1; }
+
+      - name: 10. Test Build
+        run: |
+          chmod +x build.sh
+          ./build.sh
+
+      - name: 11. Upload Image
+        uses: actions/upload-artifact@v4
+        with:
+          name: Image-fogos-${{ github.run_id }}
+          path: out/arch/arm64/boot/Image
+          if-no-files-found: error
+
+      - name: 12. Upload Build Log (jika gagal)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ github.run_id }}
+          path: build.log
+          if-no-files-found: ignore
