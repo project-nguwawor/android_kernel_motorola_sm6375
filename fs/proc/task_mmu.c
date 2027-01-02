@@ -1018,7 +1018,7 @@ static int show_smaps_rollup(struct seq_file *m, void *v)
 
     for (vma = priv->mm->mmap; vma; vma = vma->vm_next) {
 #ifdef CONFIG_KSU_SUSFS_SUS_MAP
-        if (!vma->vm_file || !SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file)))
+        if (!vma->vm_file || !(SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file))))
 #endif
             smap_gather_stats(vma, &mss);
         last_vma_end = vma->vm_end;
